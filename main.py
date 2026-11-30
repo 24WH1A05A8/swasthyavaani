@@ -3,18 +3,21 @@ import os, json, re, sqlite3, secrets, hashlib, hmac
 from datetime import datetime, timezone, timedelta
 from typing import List, Optional, Literal
 import httpx
-from fastapi import FastAPI, HTTPException, Depends, Header
+from fastapi import FastAPI, HTTPException, Depends, Header, Query
+from fastapi.responses import Response
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 DB = os.getenv("DB_PATH", "swasthya.db")
 KEY = os.getenv("ANTHROPIC_API_KEY")          # never sent to the frontend
 MODEL = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5")
-Lang = Literal["te", "hi", "ta", "kn", "en"]
-LNAME = {"te": "Telugu", "hi": "Hindi", "ta": "Tamil", "kn": "Kannada", "en": "English"}
-ORDER = ["dur", "sev", "other", "worse", "med"]
-LABEL = {"dur": "Duration", "sev": "Severity", "other": "Additional symptoms",
-         "worse": "Whether symptoms are worsening", "med": "Prior medical attention"}
+Lang = Literal["te", "hi", "ta", "kn", "mr", "en"]
+LNAME = {"te": "Telugu", "hi": "Hindi", "ta": "Tamil", "kn": "Kannada", "mr": "Marathi", "en": "English"}
+ORDER = ["dur", "sev", "other", "worse", "med", "cond"]
+LABEL = {"dur": "Duration", "sev": "Severity", "other": "Other symptoms", "worse": "Getting worse", "med": "Already seen a doctor / treated",
+         "cond": "Long-term conditions", "reason": "Health concern", "where": "Body part affected", "chills": "Chills / shivering", "phlegm": "Phlegm with cough",
+         "loose": "Loose motions / vomiting", "vision": "Blurred vision / light discomfort", "swell": "Swelling / difficulty moving", "rash": "Rash / itch location"}
 
 # Fixed, adaptive-order questions used in demo mode (one at a time).
 Q = {
@@ -58,6 +61,37 @@ LEX = {"Headache": ["headache", "सिरदर्द", "తలనొప్ప�
        "Breathing difficulty": ["breath", "सांस", "ఊపిరి", "மூச்சு", "ಉಸಿರಾಟ"]}
 DUR = re.compile(r"\d|day|week|month|hour|दिन|हफ्त|सप्ताह|महीने|घंटे|రోజు|వారం|నెల|గంట|நாள்|வாரம்|மாதம்|மணி|ದಿನ|ವಾರ|ತಿಂಗಳ|ಗಂಟೆ", re.I)
 
+
+MR = {"greet": "नमस्कार! स्वास्थ्यवाणीमध्ये आपले स्वागत आहे. आज तुम्हाला कसे वाटत आहे ते सांगा.", "dur": "ही लक्षणे कधीपासून सुरू झाली?",
+ "sev": "त्रास किती आहे? कमी, मध्यम की जास्त?", "other": "आणखी काही लक्षणे आहेत का?", "worse": "ही लक्षणे वाढत आहेत का?",
+ "med": "यासाठी तुम्ही आधी उपचार किंवा सल्ला घेतला आहे का?"}
+for k, v in MR.items(): Q[k]["mr"] = v
+Q.update({
+ "where": {"en": "Which part of your body is troubling you?", "hi": "आपके शरीर के किस हिस्से में तकलीफ है?", "mr": "तुमच्या शरीराच्या कोणत्या भागात त्रास होत आहे?", "te": "మీ శరీరంలో ఏ భాగంలో ఇబ్బందిగా ఉంది?", "ta": "உடலின் எந்தப் பகுதியில் சிரமம் உள்ளது?", "kn": "ನಿಮ್ಮ ದೇಹದ ಯಾವ ಭಾಗದಲ್ಲಿ ತೊಂದರೆ ಇದೆ?"},
+ "chills": {"en": "Do you have chills or shivering?", "hi": "क्या आपको ठंड लग रही है या कंपकंपी हो रही है?", "mr": "तुम्हाला थंडी वाजत आहे का?", "te": "మీకు చలి లేదా వణుకు ఉందా?", "ta": "குளிர் அல்லது நடுக்கம் இருக்கிறதா?", "kn": "ನಿಮಗೆ ಚಳಿ ಅಥವಾ ನಡುಕ ಇದೆಯೇ?"},
+ "phlegm": {"en": "Are you coughing up phlegm?", "hi": "क्या खांसी के साथ बलगम आ रहा है?", "mr": "खोकल्यासोबत कफ पडत आहे का?", "te": "దగ్గుతో పాటు కఫం వస్తోందా?", "ta": "இருமலுடன் சளி வருகிறதா?", "kn": "ಕೆಮ್ಮಿನೊಂದಿಗೆ ಕಫ ಬರುತ್ತಿದೆಯೇ?"},
+ "loose": {"en": "Do you have loose motions or vomiting?", "hi": "क्या आपको दस्त या उल्टी हो रही है?", "mr": "तुम्हाला जुलाब किंवा उलट्या होत आहेत का?", "te": "మీకు విరేచనాలు లేదా వాంతులు ఉన్నాయా?", "ta": "வயிற்றுப்போக்கு அல்லது வாந்தி இருக்கிறதா?", "kn": "ನಿಮಗೆ ಭೇದಿ ಅಥವಾ ವಾಂತಿ ಇದೆಯೇ?"},
+ "vision": {"en": "Do you have blurred vision or discomfort with light?", "hi": "क्या धुंधला दिखता है या रोशनी से तकलीफ होती है?", "mr": "अंधुक दिसते का किंवा प्रकाशाचा त्रास होतो का?", "te": "చూపు మసకగా ఉందా లేదా వెలుతురుతో ఇబ్బందిగా ఉందా?", "ta": "பார்வை மங்கலாக உள்ளதா அல்லது வெளிச்சம் சிரமமாக உள்ளதா?", "kn": "ದೃಷ್ಟಿ ಮಂಜಾಗುತ್ತಿದೆಯೇ ಅಥವಾ ಬೆಳಕಿನಿಂದ ತೊಂದರೆಯೇ?"},
+ "swell": {"en": "Is there any swelling, or trouble moving that area?", "hi": "क्या सूजन है या उस हिस्से को हिलाने में दिक्कत है?", "mr": "सूज आहे का किंवा तो भाग हलवण्यास त्रास होतो का?", "te": "వాపు ఉందా లేదా ఆ భాగాన్ని కదపడంలో ఇబ్బంది ఉందా?", "ta": "வீக்கம் உள்ளதா அல்லது அந்தப் பகுதியை அசைக்க சிரமமா?", "kn": "ಊತ ಇದೆಯೇ ಅಥವಾ ಆ ಭಾಗವನ್ನು ಅಲುಗಾಡಿಸಲು ತೊಂದರೆಯೇ?"},
+ "rash": {"en": "Where on the body is the rash or itching?", "hi": "दाने या खुजली शरीर के किस हिस्से में है?", "mr": "पुरळ किंवा खाज शरीराच्या कोणत्या भागात आहे?", "te": "దద్దుర్లు లేదా దురద శరీరంలో ఎక్కడ ఉంది?", "ta": "தடிப்பு அல்லது அரிப்பு உடலில் எங்கே உள்ளது?", "kn": "ದದ್ದು ಅಥವಾ ತುರಿಕೆ ದೇಹದ ಎಲ್ಲಿ ಇದೆ?"},
+ "cond": {"en": "Do you have any long-term condition, like diabetes or blood pressure?", "hi": "क्या आपको कोई पुरानी बीमारी है, जैसे शुगर या बीपी?", "mr": "तुम्हाला मधुमेह किंवा रक्तदाब यांसारखा जुना आजार आहे का?", "te": "మీకు షుగర్ లేదా బీపీ వంటి దీర్ఘకాలిక సమస్య ఏమైనా ఉందా?", "ta": "சர்க்கரை அல்லது ரத்த அழுத்தம் போன்ற நீண்டகால பிரச்சினை உள்ளதா?", "kn": "ನಿಮಗೆ ಸಕ್ಕರೆ ಅಥವಾ ಬಿಪಿಯಂತಹ ದೀರ್ಘಕಾಲದ ಸಮಸ್ಯೆ ಇದೆಯೇ?"}})
+# Acknowledgements only restate the patient's own words (never diagnose).
+ACK = {"a1s": {"en": "I'm sorry you are not well. I noted: “{x}”.", "hi": "आपकी तबीयत ठीक नहीं है, मुझे दुख है। मैंने नोट किया: “{x}”।", "mr": "तुमची तब्येत बरी नाही, मला वाईट वाटते. मी नोंदवले: “{x}”.", "te": "మీకు అనారోగ్యంగా ఉన్నందుకు బాధగా ఉంది. నేను నమోదు చేశాను: “{x}”.", "ta": "உங்களுக்கு உடல்நலம் சரியில்லை என்பதில் வருந்துகிறேன். நான் குறித்துக்கொண்டேன்: “{x}”.", "kn": "ನಿಮಗೆ ಹುಷಾರಿಲ್ಲ ಎಂದು ಬೇಸರವಾಗುತ್ತಿದೆ. ನಾನು ದಾಖಲಿಸಿದ್ದೇನೆ: “{x}”."},
+ "a2": {"en": "Noted: “{x}”.", "hi": "नोट किया: “{x}”।", "mr": "नोंदवले: “{x}”.", "te": "నమోదు చేశాను: “{x}”.", "ta": "குறித்துக்கொண்டேன்: “{x}”.", "kn": "ದಾಖಲಿಸಿದ್ದೇನೆ: “{x}”."},
+ "skip": {"en": "No problem, we can skip that.", "hi": "कोई बात नहीं, इसे छोड़ देते हैं।", "mr": "ठीक आहे, हे सोडून देऊ.", "te": "పర్వాలేదు, దీన్ని దాటవేద్దాం.", "ta": "பரவாயில்லை, இதைத் தவிர்க்கலாம்.", "kn": "ಪರವಾಗಿಲ್ಲ, ಇದನ್ನು ಬಿಟ್ಟುಬಿಡೋಣ."}}
+KIND = {"reason": "text", "sev": "sev", "worse": "yn", "med": "yn", "chills": "yn", "phlegm": "yn", "loose": "yn", "vision": "yn", "swell": "yn"}
+TOPICS = {"Fever": ["chills"], "Cough": ["phlegm"], "Stomach pain": ["loose"], "Vomiting": ["loose"], "Loose motions": ["loose"],
+          "Headache": ["vision"], "Body/joint pain": ["swell"], "Skin problem": ["rash"]}
+URG += ["छातीत दुखत", "श्वास घेण्यास", "बेशुद्ध"]
+LEX["Body/joint pain"] = ["joint", "body pain", "back pain", "knee pain", "बदन दर्द", "जोड़", "कमर दर्द", "अंगदुखी", "सांधे", "पाठदुखी", "ఒళ్ళు నొప్పి", "కీళ్ల", "నడుము నొప్పి", "உடல் வலி", "மூட்டு", "முதுகு வலி", "ಮೈ ನೋವು", "ಕೀಲು", "ಬೆನ್ನು ನೋವು"]
+LEX["Skin problem"] = ["rash", "itch", "खुजली", "दाने", "खाज", "पुरळ", "దద్దుర్", "దురద", "தடிப்பு", "அரிப்பு", "ದದ್ದು", "ತುರಿಕೆ"]
+LEX["Loose motions"] = ["loose motion", "diarr", "दस्त", "जुलाब", "విరేచన", "வயிற்றுப்போக்கு", "ಭೇದಿ"]
+for _t, _w in {"Headache": ["डोकेदुखी"], "Dizziness": ["चक्कर"], "Fever": ["ताप"], "Cough": ["खोकला"], "Stomach pain": ["पोटदुखी", "पोट दुखत"],
+               "Vomiting": ["उलटी", "उलट्या"], "Chest pain": ["छातीत दुखत"], "Breathing difficulty": ["श्वास"]}.items(): LEX[_t] += _w
+
+Q["reason"] = {"en": "Is there any health problem you would like to tell us about today?", "hi": "क्या आज आप किसी स्वास्थ्य समस्या के बारे में बताना चाहेंगे?", "mr": "आज तुम्हाला एखाद्या आरोग्य समस्येबद्दल सांगायचे आहे का?", "te": "ఈ రోజు మీరు చెప్పాలనుకునే ఏదైనా ఆరోగ్య సమస్య ఉందా?", "ta": "இன்று நீங்கள் சொல்ல விரும்பும் ஏதேனும் உடல்நலப் பிரச்சினை உள்ளதா?", "kn": "ಇಂದು ನೀವು ಹೇಳಲು ಬಯಸುವ ಯಾವುದಾದರೂ ಆರೋಗ್ಯ ಸಮಸ್ಯೆ ಇದೆಯೇ?"}
+GOOD = re.compile(r"\b(good|fine|well|ok|okay|great)\b|ठीक|अच्छा|चांगले|बरे|బాగున్న|బాగా|நன்றாக|நல்ல|ಚೆನ್ನಾಗಿ", re.I)
+
 def now(): return datetime.now(timezone.utc).isoformat(timespec="seconds")
 def db():
     c = sqlite3.connect(DB); c.row_factory = sqlite3.Row; return c
@@ -88,24 +122,29 @@ class StatusReq(BaseModel):
 class NoteReq(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
 
+def syms_of(msgs):
+    pt = " ".join(m.text for m in msgs if m.role == "patient").lower()
+    return [n for n, ws in LEX.items() if any(w in pt for w in ws)]
+
 def build_summary(msgs: List[Msg]) -> dict:
     """Organise ONLY what the patient said. Nothing is inferred or invented."""
-    ans, first, prev = {}, None, None
+    ans, first, prev, asked = {}, None, None, []
     for m in msgs:
-        if m.role == "assistant": prev = m; continue
+        if m.role == "assistant": prev = m; asked.append(m.key); continue
         k = prev.key if prev else None
         if k == "greet": first = m.text
-        elif k in ORDER and not m.skipped and m.text.strip(): ans[k] = m.text.strip()
+        elif k in LABEL and not m.skipped and m.text.strip(): ans[k] = m.text.strip()
     pt = " ".join(m.text for m in msgs if m.role == "patient").lower()
-    syms = [n for n, ws in LEX.items() if any(w in pt for w in ws)]
+    syms = syms_of(msgs)
     if "dur" not in ans and first and DUR.search(first): ans["dur"] = first
-    narr = "Patient reports " + (", ".join(s.lower() for s in syms) if syms else "symptoms described in their own words (see original statements)") + "."
-    if "dur" in ans: narr += f' Duration (patient\'s words): "{ans["dur"]}".'
-    if "sev" in ans: narr += f' Severity (patient-reported): "{ans["sev"]}".'
-    return {"main_symptoms": syms, "original_complaint": first, "duration": ans.get("dur"),
+    details = [{"label": LABEL[k], "value": ans[k]} for k in LABEL if k in ans]
+    narr = "Patient reports " + (", ".join(s.lower() for s in syms) if syms else "symptoms in their own words: \"" + (first or "") + "\"") + "."
+    if details: narr += " " + "; ".join(f"{d['label']}: {d['value']}" for d in details) + "."
+    narr += " All details are patient-reported and need review by a qualified healthcare professional."
+    return {"main_symptoms": syms, "original_complaint": first, "details": details, "duration": ans.get("dur"),
             "severity": ans.get("sev"), "additional": ans.get("other"), "worsening": ans.get("worse"),
-            "prior_care": ans.get("med"), "medical_history": None,
-            "missing": [LABEL[k] for k in ORDER if k not in ans] + ["Medical history (not asked)"],
+            "prior_care": ans.get("med"), "medical_history": ans.get("cond"),
+            "missing": [LABEL[k] for k in asked if k in LABEL and k not in ans],
             "narrative": narr, "urgent": is_urgent(pt), "mode": "demo-rule-based"}
 
 def llm(system, msgs, max_tokens=500):
@@ -128,25 +167,43 @@ RULES = ("You are a symptom-intake assistant for rural Indian patients. NEVER di
 
 app = FastAPI(title="SwasthyaVaani API")
 
+MAXQ = 7  # cap on follow-up questions in demo mode
+
+def ack_for(msgs, lang):
+    last = msgs[-1]
+    if last.skipped or not last.text.strip(): return ACK["skip"][lang]
+    x = last.text.strip(); x = x if len(x) <= 70 else x[:67] + "…"
+    return ACK["a1s" if sum(m.role == "patient" for m in msgs) == 1 and syms_of(msgs) else "a2"][lang].replace("{x}", x)
+
+@app.get("/api/config")
+def config():  # public contact details, editable via env vars
+    return {"phone": os.getenv("CONTACT_PHONE", "+91 00000 00000"), "email": os.getenv("CONTACT_EMAIL", "support@swasthyavaani.example")}
+
 @app.post("/api/intake")
 def intake(r: IntakeReq):
     urg = any(is_urgent(m.text) for m in r.messages if m.role == "patient")
     if not r.messages:
-        return {"question": Q["greet"][r.lang], "key": "greet", "done": False, "urgent": False, "mode": "ai" if KEY else "demo"}
+        return {"question": Q["greet"][r.lang], "key": "greet", "kind": "text", "done": False, "urgent": False, "mode": "ai" if KEY else "demo"}
+    asked = [m.key for m in r.messages if m.role == "assistant" and m.key and m.key != "greet"]
     if KEY:
         try:
-            asked = sum(m.role == "assistant" for m in r.messages)
-            if asked >= 6: return {"question": None, "done": True, "urgent": urg, "mode": "ai"}
-            t = llm(RULES + f"Ask exactly ONE short, simple follow-up question in {LNAME[r.lang]} about the patient's symptoms "
-                    "(onset, severity, other symptoms, worsening, prior care). If you have enough, reply only DONE.", to_llm(r.messages), 150)
+            if len(asked) >= 8: return {"question": None, "done": True, "urgent": urg, "mode": "ai"}
+            t = llm(RULES + f"Reply in {LNAME[r.lang]}. First restate in one short sentence what the patient just said (no diagnosis, no reassurance), then ask exactly ONE short, simple "
+                    "follow-up question specific to THEIR complaint, whatever the illness: associated symptoms, what makes it better or worse, location, severity, "
+                    "medicines, allergies, long-term conditions. Never repeat a question already asked. If you have enough information, reply only DONE.", to_llm(r.messages), 250)
             if t.strip().upper().startswith("DONE"): return {"question": None, "done": True, "urgent": urg, "mode": "ai"}
-            return {"question": t, "key": "llm", "done": False, "urgent": urg, "mode": "ai"}
+            return {"question": t, "key": "llm", "kind": "text", "done": False, "urgent": urg, "mode": "ai"}
         except Exception:
-            pass  # fall through to demo mode
-    asked = [m.key for m in r.messages if m.role == "assistant"]
+            pass  # silently fall back to rule-based mode
+    syms = syms_of(r.messages)
     first = next((m.text for m in r.messages if m.role == "patient"), "")
-    k = next((k for k in ORDER if k not in asked and not (k == "dur" and DUR.search(first))), None)
-    return {"question": Q[k][r.lang] if k else None, "key": k, "done": k is None, "urgent": urg, "mode": "demo"}
+    seq = []
+    for sname in syms: seq += [k for k in TOPICS.get(sname, []) if k not in seq]
+    seq = seq[:2] if syms else (["reason"] if GOOD.search(first) else ["where"])
+    seq += [k for k in ORDER if not (k == "dur" and DUR.search(first))]
+    k = next((k for k in seq if k not in asked), None) if len(asked) < MAXQ else None
+    if not k: return {"question": None, "done": True, "urgent": urg, "mode": "demo"}
+    return {"question": ack_for(r.messages, r.lang) + "\n" + Q[k][r.lang], "key": k, "kind": KIND.get(k, "text"), "done": False, "urgent": urg, "mode": "demo"}
 
 @app.post("/api/summary")
 def summary(r: IntakeReq):
@@ -259,3 +316,16 @@ def init():
 
 @app.get("/")
 def index(): return FileResponse(os.path.join(os.path.dirname(__file__), "static", "index.html"))
+
+@app.get("/api/tts")
+def tts(lang: Lang, q: str = Query(..., min_length=1, max_length=200)):
+    """Fallback voice for languages the device has no speech voice for (needs internet on the server)."""
+    try:
+        r = httpx.get("https://translate.google.com/translate_tts", params={"ie": "UTF-8", "client": "tw-ob", "tl": lang, "q": q},
+                      headers={"User-Agent": "Mozilla/5.0"}, timeout=10)
+        r.raise_for_status()
+    except Exception:
+        raise HTTPException(502, "Voice service unavailable")
+    return Response(r.content, media_type="audio/mpeg")
+
+app.mount("/static", StaticFiles(directory=os.path.join(os.path.dirname(__file__), "static")), name="static")
