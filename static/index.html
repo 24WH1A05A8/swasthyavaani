@@ -1,0 +1,101 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SwasthyaVaani – Your Health, Your Language</title>
+<style>
+:root{--b:#0b5cad;--bd:#083e75;--g:#e3f4e8;--gd:#2e8b57;--bg:#f4f9fd;--ink:#13263a}
+html{font-size:18px}body{margin:0;font-family:"Noto Sans","Noto Sans Telugu","Noto Sans Devanagari","Noto Sans Tamil","Noto Sans Kannada","Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+.wrap{max-width:720px;margin:0 auto;padding:16px}.wide{max-width:1000px}
+.top{display:flex;justify-content:space-between;align-items:center}.brand{font-weight:800;color:var(--bd);font-size:1.2rem}
+.card{background:#fff;border-radius:22px;box-shadow:0 4px 18px #0b5cad18;padding:20px;margin:12px 0}
+button{font:inherit;border:0;border-radius:14px;padding:14px 20px;cursor:pointer;background:var(--b);color:#fff;font-weight:600}
+button.o{background:#fff;color:var(--b);border:2px solid var(--b)}button.gr{background:var(--gd)}button.sm{padding:6px 12px;font-size:.8rem}
+input,select,textarea{font:inherit;width:100%;box-sizing:border-box;padding:12px;border:2px solid #c9d9ea;border-radius:12px;margin:6px 0 12px}
+input[type=checkbox]{width:auto;transform:scale(1.5);margin:8px 10px 8px 4px}
+.mic{width:150px;height:150px;border-radius:50%;display:block;margin:18px auto;background:radial-gradient(circle at 30% 30%,#2f86e0,var(--bd));box-shadow:0 0 0 12px #0b5cad22}
+.mic.on{background:#d9382c;animation:p 1.2s infinite}@keyframes p{50%{box-shadow:0 0 0 28px #d9382c22}}
+.mic svg{width:64px;height:64px;fill:#fff}
+.wave{display:flex;gap:4px;justify-content:center;height:40px;align-items:center}.wave i{width:6px;background:var(--gd);border-radius:3px;height:8px}
+.wave.on i{animation:w .8s infinite ease-in-out}.wave.on i:nth-child(2n){animation-delay:.2s}.wave.on i:nth-child(3n){animation-delay:.4s}@keyframes w{50%{height:36px}}
+.alert{background:#fde8e6;border:2px solid #d9382c;border-radius:14px;padding:14px;font-weight:700;margin:10px 0}
+.note{background:#fff6dd;border-radius:12px;padding:10px;font-size:.8rem}.disc{font-size:.75rem;color:#456;margin:18px 0}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1}.lang{font-size:1.5rem;text-align:left;margin:6px 0;width:100%}
+.bub{padding:10px 14px;border-radius:16px;margin:6px 0;max-width:88%}.a{background:#e6f0fb}.p{background:var(--g);margin-left:auto}
+.tag{font-size:.7rem;padding:2px 8px;border-radius:99px;background:#e6f0fb;color:var(--bd)}.urg{background:#fde8e6;color:#b3261e}
+.stat{font-size:2rem;font-weight:800;color:var(--b)}table{width:100%;border-collapse:collapse}td,th{padding:10px;text-align:left;border-bottom:1px solid #e3ecf5;font-size:.8rem}tr.r{cursor:pointer}tr.r:hover{background:#f0f6fc}
+h1{font-size:2rem;color:var(--bd);margin:.3em 0}.sub{color:#456}.f{font-weight:700;font-size:.8rem;color:#456;margin-top:10px}
+@media print{.np{display:none}}@media(prefers-reduced-motion:reduce){*{animation:none!important}}:focus-visible{outline:3px solid #f5a623}
+</style></head><body><div id="app"></div><script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const LG={te:['తెలుగు','te-IN'],hi:['हिन्दी','hi-IN'],ta:['தமிழ்','ta-IN'],kn:['ಕನ್ನಡ','kn-IN'],en:['English','en-IN']};
+const T={en:{patient:'Continue as Patient',worker:'Healthcare Worker Login',pick:'Choose your language',start:'Start',name:'Name (optional)',age:'Age',gender:'Gender (optional)',consent:'I agree to share my symptom information with a healthcare worker.',tap:'Tap the microphone and speak',listening:'Listening…',thinking:'Thinking…',speaking:'Speaking…',send:'Send',skip:'Skip',replay:'Hear again',type:'Or type your answer',confirm:'Confirm and submit',fix:'Correct answers',done:'Submitted. Your symptom information has been sent to the healthcare worker.',ref:'Your reference number',emergency:'This may be an emergency. Please call 108 or go to the nearest hospital now.',nospeech:'Voice input is not supported in this browser. Please type your answer.',novoice:'No spoken voice for this language on this device. Questions are shown as text.',disc:'SwasthyaVaani helps collect and organize symptom information. It does not replace a doctor, medical diagnosis or emergency medical care.',again:'New patient'},
+hi:{patient:'मरीज़ के रूप में जारी रखें',tap:'माइक दबाकर बोलें',listening:'सुन रहा हूँ…',thinking:'सोच रहा हूँ…',speaking:'बोल रहा हूँ…',send:'भेजें',skip:'छोड़ें',replay:'फिर सुनें',confirm:'पुष्टि करें और जमा करें',done:'जमा हो गया। आपकी जानकारी स्वास्थ्य कर्मी को भेज दी गई है।',ref:'आपका संदर्भ नंबर',emergency:'यह आपातकाल हो सकता है। कृपया 108 पर कॉल करें या तुरंत नज़दीकी अस्पताल जाएँ।',consent:'मैं अपने लक्षणों की जानकारी स्वास्थ्य कर्मी से साझा करने के लिए सहमत हूँ।',age:'आयु',disc:'स्वास्थ्यवाणी लक्षणों की जानकारी जमा और व्यवस्थित करने में मदद करती है। यह डॉक्टर, चिकित्सा निदान या आपातकालीन चिकित्सा का विकल्प नहीं है।'},
+te:{patient:'రోగిగా కొనసాగండి',tap:'మైక్ నొక్కి మాట్లాడండి',listening:'వింటున్నాను…',thinking:'ఆలోచిస్తున్నాను…',speaking:'మాట్లాడుతున్నాను…',send:'పంపండి',skip:'దాటవేయండి',replay:'మళ్ళీ వినండి',confirm:'నిర్ధారించి సమర్పించండి',done:'సమర్పించబడింది. మీ లక్షణాల సమాచారం ఆరోగ్య కార్యకర్తకు పంపబడింది.',ref:'మీ రిఫరెన్స్ నంబర్',emergency:'ఇది అత్యవసరం కావచ్చు. దయచేసి 108కి కాల్ చేయండి లేదా వెంటనే సమీప ఆసుపత్రికి వెళ్లండి.',consent:'నా లక్షణాల సమాచారాన్ని ఆరోగ్య కార్యకర్తతో పంచుకోవడానికి అంగీకరిస్తున్నాను.',age:'వయస్సు',disc:'స్వాస్థ్యవాణి లక్షణాల సమాచారాన్ని సేకరించి క్రమబద్ధీకరించడానికి సహాయపడుతుంది. ఇది వైద్యుడు, వైద్య నిర్ధారణ లేదా అత్యవసర వైద్య సేవలకు ప్రత్యామ్నాయం కాదు.'},
+ta:{patient:'நோயாளியாக தொடரவும்',tap:'மைக்கை தொட்டு பேசுங்கள்',listening:'கேட்கிறேன்…',thinking:'யோசிக்கிறேன்…',speaking:'பேசுகிறேன்…',send:'அனுப்பு',skip:'தவிர்',replay:'மீண்டும் கேள்',confirm:'உறுதிசெய்து சமர்ப்பிக்கவும்',done:'சமர்ப்பிக்கப்பட்டது. உங்கள் அறிகுறி தகவல் சுகாதாரப் பணியாளருக்கு அனுப்பப்பட்டது.',ref:'உங்கள் குறிப்பு எண்',emergency:'இது அவசரநிலையாக இருக்கலாம். உடனே 108 ஐ அழைக்கவும் அல்லது அருகிலுள்ள மருத்துவமனைக்குச் செல்லவும்.',consent:'என் அறிகுறி தகவலை சுகாதாரப் பணியாளருடன் பகிர ஒப்புக்கொள்கிறேன்.',age:'வயது',disc:'ஸ்வாஸ்த்யவாணி அறிகுறி தகவல்களை சேகரித்து ஒழுங்குபடுத்த உதவுகிறது. இது மருத்துவர், மருத்துவ நோயறிதல் அல்லது அவசர சிகிச்சைக்கு மாற்று அல்ல.'},
+kn:{patient:'ರೋಗಿಯಾಗಿ ಮುಂದುವರಿಯಿರಿ',tap:'ಮೈಕ್ ಒತ್ತಿ ಮಾತನಾಡಿ',listening:'ಕೇಳುತ್ತಿದ್ದೇನೆ…',thinking:'ಯೋಚಿಸುತ್ತಿದ್ದೇನೆ…',speaking:'ಮಾತನಾಡುತ್ತಿದ್ದೇನೆ…',send:'ಕಳುಹಿಸಿ',skip:'ಬಿಟ್ಟುಬಿಡಿ',replay:'ಮತ್ತೆ ಕೇಳಿ',confirm:'ದೃಢೀಕರಿಸಿ ಸಲ್ಲಿಸಿ',done:'ಸಲ್ಲಿಸಲಾಗಿದೆ. ನಿಮ್ಮ ಲಕ್ಷಣಗಳ ಮಾಹಿತಿಯನ್ನು ಆರೋಗ್ಯ ಕಾರ್ಯಕರ್ತರಿಗೆ ಕಳುಹಿಸಲಾಗಿದೆ.',ref:'ನಿಮ್ಮ ಉಲ್ಲೇಖ ಸಂಖ್ಯೆ',emergency:'ಇದು ತುರ್ತು ಪರಿಸ್ಥಿತಿ ಆಗಿರಬಹುದು. ದಯವಿಟ್ಟು 108 ಗೆ ಕರೆ ಮಾಡಿ ಅಥವಾ ಹತ್ತಿರದ ಆಸ್ಪತ್ರೆಗೆ ಹೋಗಿ.',consent:'ನನ್ನ ಲಕ್ಷಣಗಳ ಮಾಹಿತಿಯನ್ನು ಆರೋಗ್ಯ ಕಾರ್ಯಕರ್ತರೊಂದಿಗೆ ಹಂಚಿಕೊಳ್ಳಲು ಒಪ್ಪುತ್ತೇನೆ.',age:'ವಯಸ್ಸು',disc:'ಸ್ವಾಸ್ಥ್ಯವಾಣಿ ಲಕ್ಷಣಗಳ ಮಾಹಿತಿಯನ್ನು ಸಂಗ್ರಹಿಸಿ ಸಂಘಟಿಸಲು ಸಹಾಯ ಮಾಡುತ್ತದೆ. ಇದು ವೈದ್ಯರು, ವೈದ್ಯಕೀಯ ರೋಗನಿರ್ಣಯ ಅಥವಾ ತುರ್ತು ವೈದ್ಯಕೀಯ ಸೇವೆಗೆ ಪರ್ಯಾಯವಲ್ಲ.'}};
+const DEMO={te:{greet:'నాకు మూడు రోజులుగా తలనొప్పి మరియు తల తిరుగుడు ఉంది.',sev:'మధ్యస్థం',other:'కొంచెం వాంతి',worse:'లేదు',med:'లేదు'}};
+let S={lang:'en',p:{},msgs:[],st:'idle',urgent:false,mode:'',sum:null,tok:sessionStorage.tok,rec:null,demo:null,fs:18};
+const t=k=>(T[S.lang]&&T[S.lang][k])||T.en[k];
+async function api(p,o={}){const r=await fetch('/api'+p,{method:o.method||'GET',headers:{'Content-Type':'application/json',...(S.tok?{Authorization:'Bearer '+S.tok}:{})},body:o.body?JSON.stringify(o.body):undefined});const d=await r.json().catch(()=>({}));if(!r.ok){if(r.status===401&&S.tok){S.tok=null;sessionStorage.removeItem('tok')}throw new Error(typeof d.detail==='string'?d.detail:'Something went wrong. Please try again.')}return d}
+const MIC='<svg viewBox="0 0 24 24"><path d="M12 15a4 4 0 0 0 4-4V6a4 4 0 0 0-8 0v5a4 4 0 0 0 4 4zm6-4a6 6 0 0 1-12 0H4a8 8 0 0 0 7 7.9V22h2v-3.1A8 8 0 0 0 20 11z"/></svg>';
+function page(h,wide){$('#app').innerHTML=`<div class="wrap ${wide?'wide':''}"><div class="top np"><span class="brand">SwasthyaVaani</span><span><button class="sm o" onclick="fs(-2)" aria-label="Smaller text">A−</button> <button class="sm o" onclick="fs(2)" aria-label="Larger text">A+</button></span></div>${h}<p class="disc">${esc(t('disc'))}</p></div>`}
+function fs(d){S.fs=Math.max(14,Math.min(28,S.fs+d));document.documentElement.style.fontSize=S.fs+'px'}
+function welcome(){S.p={};S.msgs=[];S.urgent=false;speechSynthesis.cancel();
+page(`<div class="card" style="text-align:center"><div class="mic" style="margin:8px auto;cursor:default">${MIC}</div><h1>SwasthyaVaani</h1><p class="sub"><b>Your Health, Your Language.</b><br>Speak about how you feel in your own language. We organise it for a healthcare worker.</p>
+<button style="width:100%;margin:6px 0" onclick="langs()">${esc(t('patient'))}</button><button class="o" style="width:100%;margin:6px 0" onclick="wlogin()">${esc(t('worker'))}</button>
+<p class="note">Demo: <button class="sm gr" onclick="demo()">Play Telugu demo conversation</button></p></div>`)}
+function langs(){page(`<div class="card"><h1>${esc(t('pick'))}</h1>${Object.entries(LG).map(([k,v])=>`<button class="o lang" onclick="S.lang='${k}';info()">${v[0]}</button>`).join('')}</div>`)}
+function info(){const p=S.p;page(`<div class="card"><label>${esc(t('name'))}<input id="n" maxlength="80" value="${esc(p.name||'')}"></label><label>${esc(t('age'))}<input id="a" type="number" min="0" max="120" inputmode="numeric" value="${esc(p.age||'')}"></label>
+<label>${esc(t('gender'))}<select id="g"><option value="">–</option><option value="F">Female</option><option value="M">Male</option><option value="O">Other</option></select></label>
+<label style="display:flex;align-items:center"><input id="c" type="checkbox"><span>${esc(t('consent'))}</span></label><div id="e" class="alert" hidden></div><button style="width:100%" onclick="startIntake()">${esc(t('start'))}</button></div>`)}
+function startIntake(){const a=+$('#a').value,e=$('#e');if(!(a>=0&&a<=120&&$('#a').value!=='')||!$('#c').checked){e.hidden=false;e.textContent='Please enter a valid age and tick the consent box.';return}
+S.p={name:$('#n').value.trim()||null,age:a,gender:$('#g').value||null,consent:true};S.msgs=[];voice();ask()}
+function voice(){const bad=!(window.SpeechRecognition||window.webkitSpeechRecognition);
+page(`${S.urgent?`<div class="alert">${esc(t('emergency'))}</div>`:''}<div class="card"><div id="chat">${S.msgs.map(m=>`<div class="bub ${m.role==='assistant'?'a':'p'}">${m.skipped?'<i>—</i>':esc(m.text)}</div>`).join('')}</div>
+<p class="sub" id="state"><b>${esc(S.st==='idle'?t('tap'):t(S.st))}</b>${S.mode==='demo'?' <span class="tag">DEMO MODE: scripted questions, no AI</span>':''}</p>
+<div class="wave ${S.st==='listening'?'on':''}"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<button class="mic ${S.st==='listening'?'on':''}" onclick="toggleMic()" aria-label="Microphone">${MIC}</button>
+${bad?`<p class="note">${esc(t('nospeech'))}</p>`:''}<textarea id="tx" rows="2" placeholder="${esc(t('type'))}"></textarea>
+<div class="row"><button onclick="send($('#tx').value)">${esc(t('send'))}</button><button class="o" onclick="send('',true)">${esc(t('skip'))}</button><button class="o" onclick="speak(lastQ())">${esc(t('replay'))}</button></div>
+<div id="e" class="alert" hidden></div></div>`)}
+const lastQ=()=>([...S.msgs].reverse().find(m=>m.role==='assistant')||{}).text||'';
+function setSt(s){S.st=s;const e=$('#state');if(e)voice2()}
+function voice2(){const tx=$('#tx')?.value;voice();if(tx)$('#tx').value=tx}
+function speak(txt){if(!txt||!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(txt);u.lang=LG[S.lang][1];
+if(!speechSynthesis.getVoices().some(v=>v.lang.replace('_','-').startsWith(S.lang))){const e=$('#e');if(e){e.hidden=false;e.textContent=t('novoice')}}
+u.onstart=()=>setSt('speaking');u.onend=()=>setSt('idle');speechSynthesis.speak(u)}
+function toggleMic(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return;if(S.rec){S.rec.stop();return}speechSynthesis.cancel();
+const r=new SR();r.lang=LG[S.lang][1];r.interimResults=true;r.onresult=e=>{$('#tx').value=[...e.results].map(x=>x[0].transcript).join(' ')};
+r.onerror=e=>{const x=$('#e');if(x){x.hidden=false;x.textContent=e.error==='language-not-supported'?'This browser cannot recognise this language. Please type your answer.':'Microphone problem ('+e.error+'). Please allow microphone access or type.'}};
+r.onend=()=>{S.rec=null;const v=$('#tx')?.value;setSt('idle');if(v)$('#tx').value=v};S.rec=r;r.start();setSt('listening')}
+async function send(text,skipped){if(!skipped&&!text.trim())return;S.rec&&S.rec.stop();S.msgs.push({role:'patient',text:text.trim(),skipped:!!skipped});voice();await ask()}
+async function ask(){try{S.st='thinking';voice();const d=await api('/intake',{method:'POST',body:{lang:S.lang,messages:S.msgs}});S.mode=d.mode;if(d.urgent&&!S.urgent){S.urgent=true;speak(t('emergency'))}
+if(d.done){return summary()}S.msgs.push({role:'assistant',text:d.question,key:d.key});S.st='idle';voice();if(!S.urgent)speak(d.question);
+if(S.demo){const a=S.demo[d.key];if(a)setTimeout(()=>send(a),2200)}}catch(e){S.st='idle';voice();const x=$('#e');x.hidden=false;x.textContent=e.message}}
+async function summary(){S.st='thinking';voice();S.demo=null;S.sum=await api('/summary',{method:'POST',body:{lang:S.lang,messages:S.msgs}});
+const s=S.sum,row=(l,v,tag)=>`<div class="f">${l} <span class="tag">${tag}</span></div><div>${v?esc(v):'<i>Not provided</i>'}</div>`;
+page(`${s.urgent?`<div class="alert">${esc(t('emergency'))}</div>`:''}<div class="card"><h1>Symptom report</h1><span class="tag">${esc(s.mode)}</span>
+${row('Patient',`${S.p.name||'Anonymous'}, ${S.p.age}, language: ${LG[S.lang][0]}`,'patient-reported')}${row('Main symptoms',(s.main_symptoms||[]).join(', '),'AI-organized')}${row('Original statement',s.original_complaint,'patient-reported')}
+${row('Duration',s.duration,'patient-reported')}${row('Severity',s.severity,'patient-reported')}${row('Additional symptoms',s.additional,'patient-reported')}${row('Worsening',s.worsening,'patient-reported')}${row('Prior medical attention',s.prior_care,'patient-reported')}
+${row('Not answered',(s.missing||[]).join(', '),'missing')}<div class="f">Summary (you can correct it) <span class="tag">AI-organized</span></div><textarea id="nar" rows="4">${esc(s.narrative)}</textarea>
+<p class="note">Must be reviewed by a qualified healthcare professional. No diagnosis is made.</p><div id="e" class="alert" hidden></div>
+<div class="row"><button class="o" onclick="voice();S.st='idle';voice()">${esc(t('fix'))}</button><button class="gr" onclick="submitAll()">${esc(t('confirm'))}</button></div></div>`)}
+async function submitAll(){try{S.sum.narrative=$('#nar').value;const d=await api('/submit',{method:'POST',body:{...S.p,lang:S.lang,messages:S.msgs,summary:S.sum}});
+page(`<div class="card" style="text-align:center"><h1>✓</h1><p>${esc(t('done'))}</p><p class="sub">${esc(t('ref'))}</p><h1>${esc(d.reference)}</h1><button onclick="window.print()" class="o np">Print report</button> <button class="np" onclick="welcome()">${esc(t('again'))}</button></div>`)}catch(e){const x=$('#e');x.hidden=false;x.textContent=e.message}}
+function demo(){S.lang='te';S.p={name:'Demo Patient',age:60,gender:'F',consent:true};S.msgs=[];S.demo=DEMO.te;S.urgent=false;voice();ask()}
+/* ---------- healthcare worker ---------- */
+function wlogin(m=''){if(S.tok)return dash();page(`<div class="card"><h1>Healthcare worker login</h1><input id="em" type="email" placeholder="Email" value="worker@swasthya.demo"><input id="pw" type="password" placeholder="Password"><p class="note">Demo: worker@swasthya.demo / Demo@1234</p><div class="alert" ${m?'':'hidden'}>${esc(m)}</div><button onclick="doLogin()">Log in</button> <button class="o" onclick="welcome()">Back</button></div>`)}
+async function doLogin(){try{const d=await api('/login',{method:'POST',body:{email:$('#em').value,password:$('#pw').value}});S.tok=d.token;sessionStorage.tok=d.token;dash()}catch(e){wlogin(e.message)}}
+async function dash(q='',st=''){try{const [s,l]=await Promise.all([api('/stats'),api('/submissions?q='+encodeURIComponent(q)+'&status='+encodeURIComponent(st))]);
+page(`<h1>Dashboard</h1><div class="row">${[['Total',s.total],['New',s.new],['Awaiting review',s.awaiting],['Urgent',s.urgent]].map(([a,b])=>`<div class="card"><div class="stat" ${a==='Urgent'&&b?'style="color:#b3261e"':''}>${b}</div>${a}</div>`).join('')}</div>
+<div class="card"><div class="row"><input id="q" placeholder="Search ref, name, symptom, language" value="${esc(q)}" onkeydown="if(event.key==='Enter')dash(this.value,$('#sf').value)"><select id="sf" onchange="dash($('#q').value,this.value)">${['','New','Under Review','Reviewed','Referred for Further Assessment'].map(x=>`<option ${x===st?'selected':''} value="${x}">${x||'All statuses'}</option>`).join('')}</select></div>
+<div style="overflow-x:auto"><table><tr><th>Ref</th><th>Patient</th><th>Age</th><th>Lang</th><th>Symptoms</th><th>Duration</th><th>Submitted</th><th>Status</th></tr>${l.map(r=>`<tr class="r" onclick="detail(${r.id})"><td>${esc(r.ref)}${r.urgent?' <span class="tag urg">URGENT</span>':''}</td><td>${esc(r.name)}</td><td>${r.age}</td><td>${LG[r.lang][0]}</td><td>${esc(r.symptoms)}</td><td>${esc(r.duration||'–')}</td><td>${new Date(r.created).toLocaleString()}</td><td>${esc(r.status)}</td></tr>`).join('')||'<tr><td colspan=8>No submissions match.</td></tr>'}</table></div></div>
+<button class="o np" onclick="S.tok=null;sessionStorage.removeItem('tok');welcome()">Log out</button>`,1)}catch(e){wlogin(e.message)}}
+async function detail(id){try{const r=await api('/submissions/'+id),s=r.summary;
+page(`<button class="o np" onclick="dash()">← Back</button><div class="card"><h1>${esc(r.ref)} ${r.urgent?'<span class="tag urg">URGENT: clinical assessment advised</span>':''}</h1><p>${esc(r.name)}, ${r.age}, ${LG[r.lang][0]}</p>
+<div class="f">Main symptoms (AI-organized)</div>${esc((s.main_symptoms||[]).join(', ')||'–')}<div class="f">Summary (AI-organized, <i>${esc(s.mode)}</i>)</div>${esc(s.narrative)}
+<div class="f">Patient-reported</div>Duration: ${esc(s.duration||'–')}<br>Severity: ${esc(s.severity||'–')}<br>Additional: ${esc(s.additional||'–')}<br>Worsening: ${esc(s.worsening||'–')}<br>Prior care: ${esc(s.prior_care||'–')}
+<div class="f">Not answered</div>${esc((s.missing||[]).join(', '))}<div class="f">Conversation (original language)</div>${r.messages.map(m=>`<div class="bub ${m.role==='assistant'?'a':'p'}">${m.skipped?'<i>skipped</i>':esc(m.text)}</div>`).join('')}</div>
+<div class="card np"><div class="f">Status</div><select onchange="api('/submissions/${id}/status',{method:'PATCH',body:{status:this.value}}).then(()=>{})">${['New','Under Review','Reviewed','Referred for Further Assessment'].map(x=>`<option ${x===r.status?'selected':''}>${x}</option>`).join('')}</select>
+<div class="f">Notes</div>${r.notes.map(n=>`<p><b>${esc(n.name)}</b> <small>${new Date(n.created).toLocaleString()}</small><br>${esc(n.text)}</p>`).join('')}<textarea id="nt" rows="2" placeholder="Add a note"></textarea><button onclick="addNote(${id})">Save note</button> <button class="o" onclick="window.print()">Print / save as PDF</button></div>`,1)}catch(e){wlogin(e.message)}}
+async function addNote(id){const v=$('#nt').value.trim();if(v){await api('/submissions/'+id+'/notes',{method:'POST',body:{text:v}});detail(id)}}
+speechSynthesis&&speechSynthesis.getVoices();welcome();
+</script></body></html>
