@@ -92,6 +92,18 @@ for _t, _w in {"Headache": ["डोकेदुखी"], "Dizziness": ["चक�
 Q["reason"] = {"en": "Is there any health problem you would like to tell us about today?", "hi": "क्या आज आप किसी स्वास्थ्य समस्या के बारे में बताना चाहेंगे?", "mr": "आज तुम्हाला एखाद्या आरोग्य समस्येबद्दल सांगायचे आहे का?", "te": "ఈ రోజు మీరు చెప్పాలనుకునే ఏదైనా ఆరోగ్య సమస్య ఉందా?", "ta": "இன்று நீங்கள் சொல்ல விரும்பும் ஏதேனும் உடல்நலப் பிரச்சினை உள்ளதா?", "kn": "ಇಂದು ನೀವು ಹೇಳಲು ಬಯಸುವ ಯಾವುದಾದರೂ ಆರೋಗ್ಯ ಸಮಸ್ಯೆ ಇದೆಯೇ?"}
 GOOD = re.compile(r"\b(good|fine|well|ok|okay|great)\b|ठीक|अच्छा|चांगले|बरे|బాగున్న|బాగా|நன்றாக|நல்ல|ಚೆನ್ನಾಗಿ", re.I)
 
+FAREWELL = {"en": "Okay, take care, stay healthy, and have a great day ahead! 😊",
+ "hi": "ठीक है, अपना ख्याल रखिए, स्वस्थ रहिए और आपका दिन शुभ हो! 😊",
+ "mr": "ठीक आहे, काळजी घ्या, निरोगी राहा आणि तुमचा दिवस शुभ जावो! 😊",
+ "te": "సరే, జాగ్రత్తగా ఉండండి, ఆరోగ్యంగా ఉండండి, మీ రోజు శుభంగా గడవాలి! 😊",
+ "ta": "சரி, உடல்நலத்தைப் பார்த்துக்கொள்ளுங்கள், இனிய நாளாக அமையட்டும்! 😊",
+ "kn": "ಸರಿ, ಜಾಗ್ರತೆಯಾಗಿರಿ, ಆರೋಗ್ಯವಾಗಿರಿ, ನಿಮ್ಮ ದಿನ ಶುಭವಾಗಿರಲಿ! 😊"}
+# Patient says they have nothing to report (any of the 6 languages).
+NEG = re.compile(r"nothing|no problem|no symptom|no issue|not any|healthy|all good|कुछ नहीं|तकलीफ नहीं|समस्या नहीं|काही नाही|त्रास नाही|"
+                 r"ఏమీ లేదు|ఏం లేదు|సమస్య లేదు|ஒன்றும் இல்லை|ஒன்றுமில்லை|பிரச்சினை இல்லை|ஆரோக்கியமாக|ಏನೂ ಇಲ್ಲ|ತೊಂದರೆ ಇಲ್ಲ|ಆರೋಗ್ಯವಾಗಿ|स्वस्थ|निरोगी|ఆరోగ్యంగా", re.I)
+BARE_NO = re.compile(r"\s*(no|nope|nah|नहीं|नाही|లేదు|இல்லை|ಇಲ್ಲ)[.!। ]*$", re.I)
+def is_neg(text): return bool(NEG.search(text) or BARE_NO.match(text))
+
 def now(): return datetime.now(timezone.utc).isoformat(timespec="seconds")
 def db():
     c = sqlite3.connect(DB); c.row_factory = sqlite3.Row; return c
@@ -108,6 +120,7 @@ class IntakeReq(BaseModel):
     messages: List[Msg] = Field(default_factory=list, max_length=40)
 class SubmitReq(BaseModel):
     name: Optional[str] = Field(None, max_length=80)
+    phone: Optional[str] = Field(None, max_length=20)
     age: int = Field(ge=0, le=120)
     gender: Optional[Literal["F", "M", "O"]] = None
     lang: Lang
@@ -185,12 +198,23 @@ def intake(r: IntakeReq):
     if not r.messages:
         return {"question": Q["greet"][r.lang], "key": "greet", "kind": "text", "done": False, "urgent": False, "mode": "ai" if KEY else "demo"}
     asked = [m.key for m in r.messages if m.role == "assistant" and m.key and m.key != "greet"]
+    # Patient says they are well / have nothing to report -> stop asking symptom questions.
+    last, lastkey = r.messages[-1], next((m.key for m in reversed(r.messages) if m.role == "assistant"), None)
+    if (not syms_of(r.messages) and lastkey in ("greet", "reason", "where", "llm") and last.role == "patient" and not last.skipped
+            and (is_neg(last.text) or (lastkey == "reason" and GOOD.search(last.text)))):
+        return {"question": None, "done": False, "no_issue": True, "farewell": FAREWELL[r.lang], "urgent": urg, "mode": "ai" if KEY else "demo"}
     if KEY:
         try:
             if len(asked) >= 8: return {"question": None, "done": True, "urgent": urg, "mode": "ai"}
-            t = llm(RULES + f"Reply in {LNAME[r.lang]}. First restate in one short sentence what the patient just said (no diagnosis, no reassurance), then ask exactly ONE short, simple "
-                    "follow-up question specific to THEIR complaint, whatever the illness: associated symptoms, what makes it better or worse, location, severity, "
-                    "medicines, allergies, long-term conditions. Never repeat a question already asked. If you have enough information, reply only DONE.", to_llm(r.messages), 250)
+            t = llm(RULES + f"Reply in {LNAME[r.lang]}. Keep a natural, caring conversation that reacts to what the patient JUST said. "
+                    "You may open with a very short warm phrase (for example 'I'm sorry to hear that'), but never repeat, quote or summarise the patient's words. "
+                    "Then ask exactly ONE short, simple follow-up question that depends on their latest answer and their complaint, whatever the illness: "
+                    "associated symptoms, what makes it better or worse, location, severity, medicines, allergies, long-term conditions. "
+                    "Never repeat a question already asked. "
+                    "If the patient says they feel fine, have no symptoms or no health problem, reply with ONLY the word NOISSUE. "
+                    "If the patient asks you a question or the answer is unclear, politely say you can only collect symptom information, then ask the question again in simpler words. "
+                    "If you have enough information, reply with ONLY the word DONE.", to_llm(r.messages), 250)
+            if t.strip().upper().startswith("NOISSUE"): return {"question": None, "done": False, "no_issue": True, "farewell": FAREWELL[r.lang], "urgent": urg, "mode": "ai"}
             if t.strip().upper().startswith("DONE"): return {"question": None, "done": True, "urgent": urg, "mode": "ai"}
             return {"question": t, "key": "llm", "kind": "text", "done": False, "urgent": urg, "mode": "ai"}
         except Exception:
@@ -203,7 +227,7 @@ def intake(r: IntakeReq):
     seq += [k for k in ORDER if not (k == "dur" and DUR.search(first))]
     k = next((k for k in seq if k not in asked), None) if len(asked) < MAXQ else None
     if not k: return {"question": None, "done": True, "urgent": urg, "mode": "demo"}
-    return {"question": ack_for(r.messages, r.lang) + "\n" + Q[k][r.lang], "key": k, "kind": KIND.get(k, "text"), "done": False, "urgent": urg, "mode": "demo"}
+    return {"question": Q[k][r.lang], "key": k, "kind": KIND.get(k, "text"), "done": False, "urgent": urg, "mode": "demo"}
 
 @app.post("/api/summary")
 def summary(r: IntakeReq):
@@ -227,8 +251,8 @@ def submit(r: SubmitReq):
 def save(r, status="New", created=None):
     ref = "SV-" + datetime.now().strftime("%y%m%d") + "-" + secrets.token_hex(2).upper()
     c = db()
-    c.execute("insert into submissions(ref,name,age,gender,lang,status,urgent,summary,messages,created) values(?,?,?,?,?,?,?,?,?,?)",
-              (ref, r.name, r.age, r.gender, r.lang, status, int(r.summary["urgent"]),
+    c.execute("insert into submissions(ref,name,phone,age,gender,lang,status,urgent,summary,messages,created) values(?,?,?,?,?,?,?,?,?,?,?)",
+              (ref, r.name, r.phone, r.age, r.gender, r.lang, status, int(r.summary["urgent"]),
                json.dumps(r.summary, ensure_ascii=False), json.dumps([m.model_dump() for m in r.messages], ensure_ascii=False), created or now()))
     c.commit(); c.close(); return ref
 
@@ -259,7 +283,7 @@ def stats(w=Depends(worker)):
 
 def row(r):
     s = json.loads(r["summary"])
-    return {"id": r["id"], "ref": r["ref"], "name": r["name"] or "Anonymous", "age": r["age"], "lang": r["lang"], "status": r["status"],
+    return {"id": r["id"], "ref": r["ref"], "name": r["name"] or "Anonymous", "phone": r["phone"], "age": r["age"], "lang": r["lang"], "status": r["status"],
             "urgent": bool(r["urgent"]), "symptoms": ", ".join(s.get("main_symptoms") or []) or (s.get("original_complaint") or "")[:60],
             "duration": s.get("duration"), "created": r["created"]}
 
@@ -298,8 +322,11 @@ def init():
     c = db()
     c.executescript("""create table if not exists workers(id integer primary key,email text unique,name text,pw_hash text,salt text);
     create table if not exists sessions(token text primary key,worker_id int,expires text);
-    create table if not exists submissions(id integer primary key,ref text unique,name text,age int,gender text,lang text,status text,urgent int,summary text,messages text,created text);
+    create table if not exists submissions(id integer primary key,ref text unique,name text,phone text,age int,gender text,lang text,status text,urgent int,summary text,messages text,created text);
     create table if not exists notes(id integer primary key,submission_id int,worker_id int,text text,created text);""")
+    # migration for an already-existing swasthya.db that has no phone column
+    if "phone" not in [col[1] for col in c.execute("pragma table_info(submissions)")]:
+        c.execute("alter table submissions add column phone text")
     if not c.execute("select 1 from workers").fetchone():
         salt = secrets.token_hex(8)
         c.execute("insert into workers(email,name,pw_hash,salt) values(?,?,?,?)", (os.getenv("DEMO_EMAIL", "worker@swasthya.demo"), "Demo Health Worker", hpw(os.getenv("DEMO_PASSWORD", "Demo@1234"), salt), salt))
